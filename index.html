@@ -1,0 +1,383 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MelodyStream</title>
+
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        'sonic-dark': '#121212',
+        'sonic-surface': '#1e1e1e',
+        'sonic-neon': '#39FF14',
+        'sonic-gray': '#2a2a2a',
+        'sonic-text-muted': '#a0a0a0',
+      }
+    }
+  }
+}
+</script>
+
+<style>
+    #bottomSheet{
+    transform: translateY(100%);
+}
+
+#bottomSheet.open{
+    transform: translateY(0%);
+}
+
+#sheetOverlay.open{
+    opacity:1;
+    pointer-events:auto;
+}
+.no-scrollbar::-webkit-scrollbar{display:none}
+.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+</style>
+</head>
+
+<body class="bg-sonic-dark text-white font-sans min-h-screen flex flex-col">
+
+<header class="p-6">
+  <h1 class="text-sonic-neon font-bold text-xl">MelodyStream</h1>
+
+  <div class="flex flex-wrap gap-2 mt-3">
+    <button id="btn1" onclick="switchPlaylist(1)"
+        class="px-4 py-2 rounded-full bg-sonic-neon text-black">
+        Playlist 1
+    </button>
+
+    <button id="btn2" onclick="switchPlaylist(2)"
+        class="px-4 py-2 rounded-full bg-sonic-gray">
+        Playlist 2
+    </button>
+
+    <button id="btn3" onclick="switchPlaylist('añadidos')"
+        class="px-4 py-2 rounded-full bg-sonic-gray">
+        Añadidos
+    </button>
+
+    <button id="connectBtn"
+        onclick="toggleBottomSheet()"
+        class="px-4 py-2 rounded-full bg-sonic-gray hover:bg-sonic-neon hover:text-black transition">
+        🔗 ESP32
+    </button>
+    </div>
+</header>
+
+<main class="p-4 flex flex-col gap-6">
+
+<!-- PLAYER -->
+<section class="bg-sonic-surface p-4 rounded-2xl">
+  <div class="w-full aspect-video">
+    <iframe
+        id="yt"
+        class="w-full h-full rounded-xl"
+        src=""
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowfullscreen>
+    </iframe>
+ </div>
+
+  <div class="mt-3">
+    <h2 class="font-bold" id="nowTitle">Now Playing</h2>
+    <p class="text-sonic-text-muted" id="nowArtist"></p>
+  </div>
+
+</section>
+
+<!-- QUEUE -->
+<section>
+  <h3 class="font-bold">Queue</h3>
+  <div id="queue" class="flex flex-col gap-2 mt-2"></div>
+</section>
+
+<!-- ADD -->
+<section id="searchSection" class="hidden">
+  <div class="flex gap-2">
+    <input id="searchInput" class="flex-1 p-2 rounded bg-sonic-gray" placeholder="YouTube link">
+    <button onclick="addSong()" class="bg-sonic-neon text-black px-4 rounded">Add</button>
+  </div>
+
+  <button onclick="clearQueue()" class="bg-red-500 text-white px-3 rounded mt-2">
+    Clear List
+  </button>
+</section>
+
+</main>
+
+<script>
+const playlists = {
+  1: [
+    { title:"FNAF 1 Song", artist:"The Living Tombstone", id:"l18A5BOTlzE" },
+    { title:"It's Been So Long", artist:"The Living Tombstone", id:"gk-aCL6eyGc" },
+    { title:"Die In A Fire", artist:"The Living Tombstone", id:"AibtyCAhyQE" },
+    { title:"I Got No Time", artist:"The Living Tombstone", id:"YREhVveHq9k" },
+    { title:"Can't Fix You", artist:"The Living Tombstone", id:"kXMwZNRiPe0" }
+  ],
+
+  2: [
+    { title:"Basics In Behavior [Blue]", artist:"The Living Tombstone", id:"weZKm1kTrpc" },
+    { title:"Summit", artist:"Skrillex", id:"-e_3Cg9GZFU" },
+    { title:"El Sintetizador de Gary", artist:"Cartoon Network", id:"DKk2q89LyrA" },
+    { title:"birds for some reason", artist:"Avocado Animations", id:"bp4_7T9J6Fg" }
+  ],
+
+  añadidos: JSON.parse(localStorage.getItem("melody_added") || "[]")
+};
+
+let currentPlaylist = 1;
+let currentIndex = 0;
+
+function setActiveButtons(){
+  ["btn1","btn2","btn3"].forEach(id=>{
+    document.getElementById(id).className =
+      "px-4 py-2 rounded-full bg-sonic-gray";
+  });
+
+  if(currentPlaylist===1)
+    document.getElementById("btn1").className="px-4 py-2 rounded-full bg-sonic-neon text-black";
+
+  if(currentPlaylist===2)
+    document.getElementById("btn2").className="px-4 py-2 rounded-full bg-sonic-neon text-black";
+
+  if(currentPlaylist==="añadidos")
+    document.getElementById("btn3").className="px-4 py-2 rounded-full bg-sonic-neon text-black";
+}
+
+function loadSong(index){
+  const list = playlists[currentPlaylist];
+  if(!list || !list[index]) return;
+
+  currentIndex = index;
+  const song = list[index];
+
+  document.getElementById("yt").src =
+ `https://www.youtube.com/embed/${song.id}?autoplay=1&controls=1&playsinline=1&rel=0&modestbranding=1`;
+
+  document.getElementById("nowTitle").innerText = song.title;
+  document.getElementById("nowArtist").innerText = song.artist;
+
+  renderQueue();
+}
+
+function loadPlaylist(){
+  currentIndex = 0;
+
+  if(currentPlaylist === "añadidos"){
+    document.getElementById("yt").src = "about:blank";
+    document.getElementById("nowTitle").innerText = "Añadidos";
+    document.getElementById("nowArtist").innerText = "Tus canciones guardadas";
+    renderQueue();
+    return;
+  }
+
+  loadSong(0);
+}
+
+function renderQueue(){
+  const container = document.getElementById("queue");
+  container.innerHTML = "";
+
+  const list = playlists[currentPlaylist];
+
+  if(!list || list.length === 0){
+    container.innerHTML = "<p class='text-gray-400'>No songs</p>";
+    return;
+  }
+
+  list.forEach((song,index)=>{
+    const active =
+      index === currentIndex
+        ? "bg-sonic-neon text-black"
+        : "bg-sonic-gray";
+
+    container.innerHTML += `
+      <div onclick="loadSong(${index})"
+        class="p-3 rounded cursor-pointer ${active}">
+        <b>${song.title}</b><br>
+        <small>${song.artist}</small>
+      </div>
+    `;
+  });
+}
+
+function switchPlaylist(id){
+  playlists.añadidos =
+    JSON.parse(localStorage.getItem("melody_added") || "[]");
+
+  currentPlaylist = id;
+  currentIndex = 0;
+
+  document.getElementById("searchSection")
+    .classList.toggle("hidden", id !== "añadidos");
+
+  setActiveButtons();
+  loadPlaylist();
+}
+
+function getYoutubeID(url){
+
+    url = url.trim();
+
+    // Si el usuario solo pega el ID del video
+    if(/^[a-zA-Z0-9_-]{11}$/.test(url)){
+        return url;
+    }
+
+    try{
+
+        const parsed = new URL(url);
+
+        // youtube.com/watch?v=
+        if(parsed.searchParams.has("v")){
+            return parsed.searchParams.get("v");
+        }
+
+        // youtu.be/VIDEOID
+        if(parsed.hostname.includes("youtu.be")){
+            return parsed.pathname.substring(1);
+        }
+
+        // youtube.com/shorts/VIDEOID
+        if(parsed.pathname.includes("/shorts/")){
+            return parsed.pathname.split("/shorts/")[1].split("/")[0];
+        }
+
+        // youtube.com/embed/VIDEOID
+        if(parsed.pathname.includes("/embed/")){
+            return parsed.pathname.split("/embed/")[1].split("/")[0];
+        }
+
+    }catch(e){
+        return null;
+    }
+
+    return null;
+}
+
+function addSong(){
+
+  const input = document.getElementById("searchInput").value.trim();
+
+  if(!input) return;
+
+  const videoId = getYoutubeID(input);
+
+  if(!videoId){
+    alert("Link de YouTube no válido");
+    return;
+  }
+
+  const existe = playlists.añadidos.some(song => song.id === videoId);
+
+    if(existe){
+    alert("Esta canción ya fue agregada.");
+    return;
+    }
+
+    playlists.añadidos.push({
+    title: "Custom Song",
+    artist: "User",
+    id: videoId
+    });
+
+  localStorage.setItem(
+    "melody_added",
+    JSON.stringify(playlists.añadidos)
+  );
+
+  document.getElementById("searchInput").value = "";
+
+ switchPlaylist("añadidos");
+}
+
+function clearQueue(){
+  if(currentPlaylist !== "añadidos") return;
+
+  playlists.añadidos = [];
+  localStorage.removeItem("melody_added");
+  renderQueue();
+}
+function toggleBottomSheet(){
+
+    document
+        .getElementById("bottomSheet")
+        .classList.toggle("open");
+
+    document
+        .getElementById("sheetOverlay")
+        .classList.toggle("open");
+
+}
+
+const SERVICE_UUID = "12345678-1234-1234-1234-123456789abc";
+
+async function connectBluetooth() {
+
+    if (!navigator.bluetooth) {
+        alert("Tu navegador no soporta Web Bluetooth.");
+        return;
+    }
+
+    try {
+
+        const device = await navigator.bluetooth.requestDevice({
+            acceptAllDevices: true,
+            optionalServices: [SERVICE_UUID]
+        });
+
+        alert("Conectado a: " + (device.name || "ESP32"));
+
+    } catch (err) {
+        console.log(err);
+    }
+
+}
+setActiveButtons();
+loadPlaylist();
+</script>
+
+<!-- Overlay -->
+<div id="sheetOverlay"
+     onclick="toggleBottomSheet()"
+     class="fixed inset-0 bg-black/40 opacity-0 pointer-events-none transition-opacity duration-300 z-40">
+</div>
+
+<!-- Bottom Sheet -->
+<div id="bottomSheet"
+     class="fixed bottom-0 left-0 right-0 bg-sonic-surface rounded-t-3xl p-6 translate-y-full transition-transform duration-300 z-50">
+
+    <div class="w-12 h-1 bg-sonic-text-muted rounded-full mx-auto mb-5"></div>
+
+    <h2 class="text-2xl font-bold text-sonic-neon">
+        Vincular ESP32
+    </h2>
+
+    <p class="text-sonic-text-muted mb-6">
+        Buscar dispositivos Bluetooth
+    </p>
+
+    <button
+    onclick="toggleBottomSheet(); connectBluetooth();"
+    class="w-full p-4 rounded-xl bg-sonic-gray hover:bg-sonic-neon hover:text-black transition">
+    Buscar dispositivos
+    </button>
+
+    <button
+        onclick="toggleBottomSheet()"
+        class="w-full mt-4 p-3 rounded-xl bg-gray-700">
+        Cancelar
+    </button>
+    
+
+</div>
+
+</body>
+</html>
